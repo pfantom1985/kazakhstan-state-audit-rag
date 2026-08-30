@@ -1,0 +1,12 @@
+chromadb
+fastapi
+langfuse
+langchain-core>=1.0
+openai
+pydantic
+pydantic-settings
+pypdf>=5.1.0
+python-dotenv
+sentence-transformers
+torch
+uvicorn[standard]

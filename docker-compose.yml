@@ -1,0 +1,78 @@
+services:
+  rag-indexer:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: kazakhstan-state-audit-rag-indexer
+    env_file:
+      - .env
+    environment:
+      CHROMA_PATH: /app/chroma_db
+      HF_HOME: /app/hf_cache
+      HF_HUB_CACHE: /app/hf_cache/hub
+      SENTENCE_TRANSFORMERS_HOME: /app/hf_cache/sentence_transformers
+    command:
+      [
+        "sh",
+        "-c",
+        "python -m scripts.build_index --strategy structure_aware && python -m scripts.build_index --strategy fixed_size",
+      ]
+    volumes:
+      - chroma_runtime:/app/chroma_db
+      - hf_cache:/app/hf_cache
+    restart: "no"
+
+  rag-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: kazakhstan-state-audit-rag-api
+    env_file:
+      - .env
+    environment:
+      CHROMA_PATH: /app/chroma_db
+      HF_HOME: /app/hf_cache
+      HF_HUB_CACHE: /app/hf_cache/hub
+      SENTENCE_TRANSFORMERS_HOME: /app/hf_cache/sentence_transformers
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - chroma_runtime:/app/chroma_db
+      - hf_cache:/app/hf_cache
+      - ./logs:/app/logs
+    depends_on:
+      rag-indexer:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+    restart: unless-stopped
+
+  rag-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    container_name: kazakhstan-state-audit-rag-ui
+    env_file:
+      - .env
+    environment:
+      RAG_API_URL: http://rag-api:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      rag-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  chroma_runtime:
+  hf_cache:

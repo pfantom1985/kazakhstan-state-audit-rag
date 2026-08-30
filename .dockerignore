@@ -1,0 +1,39 @@
+# Version control and secrets
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Local Python environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+hf_cache/
+
+# Runtime and generated data
+chroma_db/
+logs/
+.langfuse/
+*.log
+*.sqlite
+*.db
+
+# Local tools and temporary files
+.idea/
+.vscode/
+.DS_Store
+backups/
+*.bak
+*.broken
+*.tmp
+*.temp
+*.swp
+*.swo
+*~

@@ -1,0 +1,51 @@
+# Python bytecode, test and lint caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local Python environments
+.venv/
+venv/
+env/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Runtime databases, caches and logs
+chroma_db/*
+!chroma_db/.gitkeep
+hf_cache/
+logs/
+*.log
+.langfuse/
+
+# Local IDE and OS files
+.DS_Store
+.vscode/
+.idea/
+
+# Backup and transient files
+backups/
+*.bak
+*.broken
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Exclude non-essential candidates from final commit
+Dockerfile.legacy
+data/corpus_metadata_backup_*/
+results/eval_<timestamp>.json
+results/eval_<timestamp>.md
