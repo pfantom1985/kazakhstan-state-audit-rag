@@ -29,7 +29,7 @@
 ├── eval/                        # comparative evaluation runner and questions
 ├── prompts/                     # system.md and judge.md
 ├── rag/                         # retrieval, chunking, embeddings, tracing
-├── results/                     # eval_20261130T102031Z.json и .md
+├── results/                     # eval_20261201T121059Z.json и .md
 ├── scripts/                     # source and Chroma-index scripts
 ├── ui/                          # Streamlit UI
 ├── Dockerfile.api
@@ -41,6 +41,33 @@
 └── pyproject.toml
 ```
 
+## Corpus
+
+В `data/corpus/` лежат PDF преподавателя `D1.pdf`–`D5.pdf`. Это русские тексты по `source_url` из задания. Поле `title` — английское название из задания. Поле `language` — `ru`: так подписан текст файла, не язык вопросов.
+
+30 ноября 2026 английские страницы Adilet проверены отдельно. У D1 есть неофициальный перевод, в корпус он не подставлялся. D2–D5 по `/eng/` не находятся. Замена одна на всю когорту и записана в `data/corpus/manifest.json` и `D{N}.meta.json` (`replacement_record`, `english_check`).
+
+| ID | title | language | english_available |
+|---|---|---|---|
+| D1 | On State Audit and Financial Control | ru | true |
+| D2 | Rules for Conducting External State Audit and Financial Control | ru | false |
+| D3 | Rules for Establishing and Maintaining the Unified State Audit Database | ru | false |
+| D4 | Procedural Standards for External State Audit | ru | false |
+| D5 | On Amending Regulatory Resolution No. 12-НҚ of the Supreme Audit Chamber dated 9 September 2024 | ru | false |
+
+## Пакет p1-support
+
+Файлов `p1-support/` в выдаче не было: `e5_embeddings.py`, `judge.py`, `judge_prompt.txt`, `metrics.py`, `README.md`. Каталог в репозиторий не добавлялся. Роли закрыты своими модулями.
+
+| Файл задания | Чем закрыт |
+|---|---|
+| `e5_embeddings.py` | `rag/embeddings.py`: префиксы `query:` и `passage:`, `normalize_embeddings=True`, ревизия `d128750597153bb5987e10b1c3493a34e5a4502a` |
+| `judge.py` | `rag.langfuse.judge_answer`. Вызов только из `eval/run.py` |
+| `judge_prompt.txt` | `prompts/judge.md`, загрузка `judge` / `production` |
+| `metrics.py` | `eval/metrics.py`: `document_recall_at_k`, `citation_correctness`, `refusal_fields` |
+
+`answer()`, API и UI `judge_answer` не вызывают.
+
 ## Requirements
 
 Для запуска нужны:
@@ -49,7 +76,7 @@
 - или Python 3.11+ для локального запуска;
 - OpenAI API key для генерации ответов;
 - Langfuse keys для трассировок; без них RAG продолжает работать, но `trace_id` будет `null`;
-- интернет-доступ при первом запуске для загрузки embedding-модели `intfloat/multilingual-e5-base`.
+- интернет-доступ при первом запуске для загрузки embedding-модели `intfloat/multilingual-e5-base`, ревизия `d128750597153bb5987e10b1c3493a34e5a4502a`. Это снимок, которым собран локальный индекс. Смена ревизии требует пересборки.
 
 В репозитории нет рабочих ключей, Chroma runtime database, Hugging Face cache или виртуального окружения.
 
@@ -71,6 +98,8 @@ RAG_CLIENT_API_KEY=your_local_api_key
 EMBEDDING_MODEL=intfloat/multilingual-e5-base
 OPENAI_CHAT_MODEL=gpt-4o-mini
 ```
+
+Ревизия `intfloat/multilingual-e5-base` зафиксирована в коде: `d128750597153bb5987e10b1c3493a34e5a4502a`. Это единственный локальный снимок Hub, `refs/main` указывает на него. Индекс под эту ревизию уже собран и не пересчитывался.
 
 Для Langfuse observability добавьте:
 
@@ -309,7 +338,7 @@ GET /health
 | `structure_aware` | Режет по частям, главам и статьям. В метаданных чанка есть `doc_id`, `doc_title`, `source_url`, `article`, `chunk_id` | 634 |
 | `fixed_size` | Режет текст на окна фиксированной длины с перекрытием | 545 |
 
-Сравнение от 30 ноября 2026, split `dev`, `top_k = 3`:
+Сравнение от 1 декабря 2026, split `dev`, `top_k = 3`:
 
 | Strategy | Document recall | Answer 0–2 | Citation membership | Refusal |
 |---|---:|---:|---:|---:|
@@ -331,12 +360,12 @@ python -m eval.run
 Метрики:
 
 - `document_recall_at_k` по `doc_id` извлечённых чанков. Для `out_of_scope` значение `null`.
-- `answer_correctness` — судья 0/1/2, только внутри evaluation.
-- `citation_correctness` — ссылка входит в поданный контекст. Пустой список для содержательного ответа не засчитывается. `citation_support` — ручная проверка, что утверждение есть в тексте процитированного чанка. В `results/eval_20261130T102031Z.json` без поддержки только `Q02/fixed_size` и `Q12/fixed_size`.
+- `answer_correctness` — судья 0/1/2, только внутри evaluation. В `results/eval_20261201T121059Z.json` вручную сверены 8 оценок по `prompts/judge.md`. Баллы строк не менялись. Расхождения: Q19/structure_aware 0→2, Q02/fixed_size 0→2, Q07/fixed_size 1→0, Q12/fixed_size 1→2.
+- `citation_correctness` — ссылка входит в поданный контекст. Пустой список для содержательного ответа не засчитывается. `citation_support` — ручная проверка, что утверждение есть в тексте процитированного чанка. В `results/eval_20261201T121059Z.json` без поддержки только `Q02/fixed_size` и `Q12/fixed_size`.
 - `refusal_correct` — для `out_of_scope` нужен и флаг отказа, и жёсткая фраза. Ложные отказы на `in_scope` пишутся отдельно.
-- `language_match` сравнивает язык текста ответа с языком вопроса. В `results/eval_20261130T102031Z.json` текст до секции Sources сверен вручную: все 40 совпали с языком вопроса, детектор дал те же коды.
+- `language_match` сравнивает язык текста ответа с языком вопроса. В `results/eval_20261201T121059Z.json` текст до секции Sources сверен автором: все 40 совпали с языком вопроса, детектор дал те же коды. Ревьюер, владеющий казахским, эталоны Q06–Q10, Q18 и Q19 не проверял: в пакете его не было.
 
-Последний прогон: `results/eval_20261130T102031Z.json`. На `held_out` recall обеих стратегий 1.000. Answer: `structure_aware` 1.600, `fixed_size` 2.000. Этот split в выбор стратегии не входил.
+Последний прогон: `results/eval_20261201T121059Z.json`, на текущем индексе и глоссарии. На `dev` цифры те же, что 30 ноября: `structure_aware` recall 1.000 и answer 2.000, `fixed_size` recall 0.833 и answer 1.733. На `held_out` recall обеих стратегий 1.000. Answer: `structure_aware` 1.600, `fixed_size` 2.000. Этот split в выбор стратегии не входил. В казахских ответах Q07 и Q09 теперь `үнемділік` и `шынайылық`.
 
 ## Multilingual UI evidence
 
@@ -365,9 +394,17 @@ It contains the 43 root `rag_answer` observations from 30 November 2026, 10:00�
 ## Final materials
 
 - Final report: `REPORT.md`
-- Evaluation results: `results/eval_20261130T102031Z.json`, `results/eval_20261130T102031Z.md`
+- Evaluation results: `results/eval_20261201T121059Z.json`, `results/eval_20261201T121059Z.md`
 - UI screenshots: `docs/demo/`
 - Sanitized Langfuse traces: `docs/langfuse/final-traces-sanitized.json`
+
+## Сдача
+
+Один монолитный репозиторий, промежуточных этапов нет:
+
+https://github.com/pfantom1985/kazakhstan-state-audit-rag
+
+Срок стоит в карточке задания Moodle. Ссылку в карточку нужно вставить вручную.
 
 ## Limitations
 

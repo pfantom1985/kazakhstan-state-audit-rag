@@ -48,10 +48,11 @@ def load_passage_tokenizer():
     """Токенизатор той же embedding-модели, без загрузки весов."""
     from transformers import AutoTokenizer
 
-    from rag.embeddings import EMBEDDING_MODEL
+    from rag.embeddings import EMBEDDING_MODEL, pinned_revision
 
     tokenizer = AutoTokenizer.from_pretrained(
         EMBEDDING_MODEL,
+        revision=pinned_revision(EMBEDDING_MODEL),
         local_files_only=True,
     )
     # Считаем куски длиннее окна модели. В энкодер такая строка не идёт.

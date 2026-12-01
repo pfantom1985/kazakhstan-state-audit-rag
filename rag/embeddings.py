@@ -11,10 +11,28 @@ logger = logging.getLogger("rag_app")
 
 load_dotenv()
 
+PINNED_EMBEDDING_MODEL = "intfloat/multilingual-e5-base"
+# Снимок Hub, которым собран локальный индекс. Другая ревизия требует пересборки.
+EMBEDDING_REVISION = "d128750597153bb5987e10b1c3493a34e5a4502a"
+
 EMBEDDING_MODEL = os.getenv(
     "EMBEDDING_MODEL",
-    "intfloat/multilingual-e5-base",
-)
+    PINNED_EMBEDDING_MODEL,
+).strip() or PINNED_EMBEDDING_MODEL
+
+
+def pinned_revision(model_name: str) -> str | None:
+    """Ревизия только у зафиксированной модели. Чужое имя из env её не получает."""
+    if model_name == PINNED_EMBEDDING_MODEL:
+        return EMBEDDING_REVISION
+    return None
+
+
+def embedding_model_label() -> str:
+    revision = pinned_revision(EMBEDDING_MODEL)
+    if revision is None:
+        return EMBEDDING_MODEL
+    return f"{EMBEDDING_MODEL}@{revision}"
 
 EMBEDDING_DEVICE = os.getenv("EMBEDDING_DEVICE", "").strip().lower()
 
@@ -51,20 +69,24 @@ def load_embedding_model() -> SentenceTransformer:
     """
     device = resolve_device()
 
+    revision = pinned_revision(EMBEDDING_MODEL)
     logger.info(
-        "Загружаем embedding-модель %s на устройстве %s ...",
+        "Загружаем embedding-модель %s rev=%s на устройстве %s ...",
         EMBEDDING_MODEL,
+        revision,
         device,
     )
 
     model = SentenceTransformer(
         EMBEDDING_MODEL,
         device=device,
+        revision=revision,
     )
 
     logger.info(
-        "Embedding-модель %s успешно загружена на %s.",
+        "Embedding-модель %s rev=%s успешно загружена на %s.",
         EMBEDDING_MODEL,
+        revision,
         device,
     )
 

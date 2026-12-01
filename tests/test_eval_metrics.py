@@ -179,6 +179,86 @@ def test_saved_run_has_manual_citation_support() -> None:
     assert q07["citation_support"] is True
 
 
+def test_saved_run_has_manual_judge_score_review() -> None:
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "results"
+        / "eval_20261130T102031Z.json"
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    review = payload["judge_score_review"]
+    checks = review["checks"]
+    by_key = {(item["id"], item["strategy"]): item for item in checks}
+
+    assert review["method"] == "manual"
+    assert review["scores_unchanged"] is True
+    assert review["checked"] == len(checks) >= 5
+    assert by_key[("Q01", "structure_aware")]["manual"] == 2
+    assert by_key[("Q19", "structure_aware")] == {
+        "id": "Q19",
+        "strategy": "structure_aware",
+        "judge": 0,
+        "manual": 2,
+        "agree": False,
+        "note": by_key[("Q19", "structure_aware")]["note"],
+    }
+    assert by_key[("Q02", "fixed_size")]["manual"] == 2
+    assert by_key[("Q07", "fixed_size")]["manual"] == 0
+    assert by_key[("Q12", "fixed_size")]["manual"] == 2
+    assert by_key[("Q09", "structure_aware")]["manual"] == 1
+    stored = {
+        (row["id"], row["strategy"]): row["answer_correctness"] for row in payload["rows"]
+    }
+    for item in checks:
+        assert stored[(item["id"], item["strategy"])] == item["judge"]
+        assert item["agree"] is (item["judge"] == item["manual"])
+
+
+def test_current_index_run_is_manually_reviewed() -> None:
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "results"
+        / "eval_20261201T121059Z.json"
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    rows = payload["rows"]
+    kazakh_letters = set("қңғәөүұһі")
+
+    assert payload["chosen_strategy"] == "structure_aware"
+    assert payload["citation_support_review"]["method"] == "manual"
+    assert payload["observed_language_review"]["mismatches"] == []
+    assert payload["judge_score_review"]["scores_unchanged"] is True
+    unsupported = {
+        (row["id"], row["strategy"])
+        for row in rows
+        if row["citation_support"] is False
+    }
+    assert unsupported == {("Q02", "fixed_size"), ("Q12", "fixed_size")}
+    for row in rows:
+        body = row["answer"].split("\nSources", 1)[0]
+        assert row["language_match_method"] == "manual"
+        assert row["observed_language"] == row["language"]
+        letters = set(body.lower())
+        if row["language"] == "kz":
+            assert letters & kazakh_letters
+        elif row["language"] == "ru":
+            assert not (letters & kazakh_letters)
+    q07 = next(
+        row for row in rows if row["id"] == "Q07" and row["strategy"] == "structure_aware"
+    )
+    q09 = next(
+        row for row in rows if row["id"] == "Q09" and row["strategy"] == "structure_aware"
+    )
+    assert "үнемділік" in q07["answer"]
+    assert "шынайылық" in q09["answer"]
+    assert "экономикалық" not in q07["answer"]
+    assert "дәйектілік" not in q09["answer"]
+    review = payload["kazakh_review"]
+    assert review["proficient_reviewer"] is False
+    assert payload["observed_language_review"]["proficient_reviewer"] is False
+    assert review["questions"] == ["Q06", "Q07", "Q08", "Q09", "Q10", "Q18", "Q19"]
+
+
 def test_saved_run_language_was_read_manually() -> None:
     path = (
         Path(__file__).resolve().parents[1]

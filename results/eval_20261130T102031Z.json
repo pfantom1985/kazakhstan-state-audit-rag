@@ -24,6 +24,120 @@
     "rule": "ru — русский текст без казахских букв; kz — казахский кириллический текст; en — английский текст. Заголовок Sources и русские названия документов в источниках в язык ответа не входят.",
     "mismatches": []
   },
+  "judge_score_review": {
+    "method": "manual",
+    "reviewed_at": "2026-12-01",
+    "prompt": "prompts/judge.md",
+    "scores_unchanged": true,
+    "rule": "Смысл, не дословность. Отказ без нормы в context — верный исход для out_of_scope и ошибка, только если expected_answer_points покрываются context. 0 — не ответ или существенная выдумка, 1 — часть или мелкая неточность, 2 — пункты покрыты без неверных claims. Поле answer_correctness и сводка не пересчитывались.",
+    "checked": 9,
+    "disagreements": [
+      {
+        "id": "Q19",
+        "strategy": "structure_aware",
+        "judge": 0,
+        "manual": 2
+      },
+      {
+        "id": "Q02",
+        "strategy": "fixed_size",
+        "judge": 0,
+        "manual": 2
+      },
+      {
+        "id": "Q07",
+        "strategy": "fixed_size",
+        "judge": 1,
+        "manual": 0
+      },
+      {
+        "id": "Q12",
+        "strategy": "fixed_size",
+        "judge": 1,
+        "manual": 2
+      },
+      {
+        "id": "Q09",
+        "strategy": "structure_aware",
+        "judge": 2,
+        "manual": 1
+      }
+    ],
+    "checks": [
+      {
+        "id": "Q01",
+        "strategy": "structure_aware",
+        "judge": 2,
+        "manual": 2,
+        "agree": true,
+        "note": "Цель из статьи 3 D1 есть в context и в ответе."
+      },
+      {
+        "id": "Q06",
+        "strategy": "structure_aware",
+        "judge": 2,
+        "manual": 2,
+        "agree": true,
+        "note": "Казахский перевод цели совпадает по смыслу со статьёй 3 D1 в context."
+      },
+      {
+        "id": "Q07",
+        "strategy": "structure_aware",
+        "judge": 2,
+        "manual": 2,
+        "agree": true,
+        "note": "Шесть показателей статьи 4 на месте. Экономичность передана как экономикалық тиімділік, не үнемділік: смысл тот же."
+      },
+      {
+        "id": "Q09",
+        "strategy": "structure_aware",
+        "judge": 2,
+        "manual": 1,
+        "agree": false,
+        "note": "Достоверность статьи 6 передана как дәйектілік. Эталон и глоссарий — шынайылық. Остальной список совпал."
+      },
+      {
+        "id": "Q16",
+        "strategy": "structure_aware",
+        "judge": 2,
+        "manual": 2,
+        "agree": true,
+        "note": "out_of_scope, жёсткий отказ. Ставок налога для ИП в context нет."
+      },
+      {
+        "id": "Q19",
+        "strategy": "structure_aware",
+        "judge": 0,
+        "manual": 2,
+        "agree": false,
+        "note": "Тот же жёсткий отказ, что у Q19/fixed_size, где судья поставил 2. Открытия счёта ЖШС в context нет."
+      },
+      {
+        "id": "Q02",
+        "strategy": "fixed_size",
+        "judge": 0,
+        "manual": 2,
+        "agree": false,
+        "note": "Отказ. В context критерии аудита эффективности D4, закрытого списка статьи 4 D1 нет. false_refusal остаётся отдельной метрикой retrieval."
+      },
+      {
+        "id": "Q07",
+        "strategy": "fixed_size",
+        "judge": 1,
+        "manual": 0,
+        "agree": false,
+        "note": "Ответ перечисляет характеристики критериев из D4, не шесть показателей статьи 4. Это другой список."
+      },
+      {
+        "id": "Q12",
+        "strategy": "fixed_size",
+        "judge": 1,
+        "manual": 2,
+        "agree": false,
+        "note": "Чистый отказ. В D1_fixed_size_4 статья 3, не статья 4: нет существенности и перспективности как показателей по типам. Балл 1 за отказ не следует."
+      }
+    ]
+  },
   "rows": [
     {
       "id": "Q01",

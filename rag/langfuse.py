@@ -14,13 +14,9 @@ from rag.agent import (
     answer,
     last_pipeline_trace,
 )
+from rag.embeddings import embedding_model_label
 
 load_dotenv()
-
-EMBEDDING_MODEL = os.getenv(
-    "EMBEDDING_MODEL",
-    "intfloat/multilingual-e5-base",
-)
 
 MAX_CONTEXT_TOKENS = 8000
 
@@ -63,7 +59,7 @@ def _record_pipeline_spans(langfuse: Langfuse, trace: Dict[str, Any]) -> None:
     ) as embed_observation:
         embed_observation.update(
             output={
-                "embedding_model": EMBEDDING_MODEL,
+                "embedding_model": embedding_model_label(),
                 "vector_dim": trace.get("vector_dim"),
                 "processing_language": "ru",
             }
@@ -135,7 +131,7 @@ def traced_answer(
             },
             metadata={
                 "chunking_strategy": strategy,
-                "embedding_model": EMBEDDING_MODEL,
+                "embedding_model": embedding_model_label(),
                 "llm_model": CHAT_MODEL,
                 "system_prompt_version": trace.get(
                     "system_prompt_version",
