@@ -1,21 +1,29 @@
 import os
+import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import requests
 import streamlit as st
 
-try:
-    from rag import answer as rag_answer
-except ImportError:
-    rag_answer = None
-
-DEFAULT_API_URL = os.getenv(
-    "RAG_API_URL",
-    "http://127.0.0.1:8000",
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from api_url import resolve_api_url
+from labels import (
+    format_feedback_comment,
+    format_page_label,
+    source_note_for_answer,
 )
 
+API_URL = resolve_api_url(os.getenv("RAG_API_URL"))
+
 DEFAULT_API_KEY = os.getenv("RAG_CLIENT_API_KEY", "")
+
+_UI_TO_ANSWER_LANGUAGE = {
+    "KZ": "kz",
+    "RU": "ru",
+    "EN": "en",
+}
 
 TEXT = {
     "KZ": {
@@ -44,9 +52,14 @@ TEXT = {
         "reason_other": "Басқа",
 
         "language": "Интерфейс тілі",
-        "strategy": "Chunking стратегиясы",
-        "structure_aware": "Құрылымды ескеретін chunking",
-        "fixed_size": "Тұрақты өлшемді chunking",
+        "strategy": "Бөлу стратегиясы",
+        "structure_aware": "Құрылымды ескеретін бөлу",
+        "fixed_size": "Тұрақты өлшемді бөлу",
+        "page_abbr": "б.",
+        "reason_prefix": "Себеп",
+        "refresh_help": "API күйін жаңарту",
+        "local_failure": "API-ге жергілікті қосылу сәтсіз аяқталды.",
+        "source_language_note": "Дереккөз фрагменті құжат тілінде.",
         "api_url": "API мекенжайы",
         "clear_history": "Тарихты тазарту",
         "history_cleared": "Диалог тарихы тазартылды.",
@@ -93,6 +106,11 @@ TEXT = {
 
         "language": "Язык интерфейса",
         "strategy": "Стратегия chunking",
+        "page_abbr": "стр.",
+        "reason_prefix": "Причина",
+        "refresh_help": "Обновить статус API",
+        "local_failure": "Локальный сбой при обращении к API.",
+        "source_language_note": "Фрагмент источника на языке документа.",
         "structure_aware": "Chunking с учётом структуры",
         "fixed_size": "Chunking фиксированного размера",
         "api_url": "Адрес API",
@@ -141,6 +159,13 @@ TEXT = {
 
         "language": "Interface language",
         "strategy": "Chunking strategy",
+        "page_abbr": "p.",
+        "reason_prefix": "Reason",
+        "refresh_help": "Refresh API status",
+        "local_failure": "Local failure while contacting the API.",
+        "source_language_note": (
+            "The source fragment is in the document language."
+        ),
         "structure_aware": "Structure-aware chunking",
         "fixed_size": "Fixed-size chunking",
         "api_url": "API URL",
@@ -175,43 +200,6 @@ def api_headers() -> dict[str, str]:
 
     return headers
 
-
-
-
-def call_rag_answer(
-    question: str,
-    strategy: str,
-    api_url: str | None,
-) -> dict[str, Any]:
-    """
-    Вызывает RAG либо через HTTP API, либо локально через rag.answer().
-    """
-    if api_url and rag_answer is not None:
-        # prefer local call if available
-        try:
-            return rag_answer(question=question, strategy=strategy)
-        except Exception:
-            pass
-
-    if api_url:
-        headers = {"Content-Type": "application/json"}
-        api_key = os.getenv("RAG_CLIENT_API_KEY", "")
-        if api_key:
-            headers["X-API-Key"] = api_key
-
-        response = requests.post(
-            f"{api_url}/answer",
-            headers=headers,
-            json={"question": question, "strategy": strategy},
-            timeout=30,
-        )
-        response.raise_for_status()
-        return response.json()
-
-    if rag_answer is not None:
-        return rag_answer(question=question, strategy=strategy)
-
-    raise RuntimeError("RAG answer unavailable both via API and local import.")
 
 def init_session_state() -> None:
     if "chat_history" not in st.session_state:
@@ -272,7 +260,11 @@ def render_sources(
     sources: list[dict[str, Any]],
     text: dict[str, str],
     message_index: int | None = None,
+    answer_language: str | None = None,
 ) -> None:
+    if source_note_for_answer(answer_language):
+        st.caption(text["source_language_note"])
+
     st.caption(text["sources"])
 
     if not sources:
@@ -300,10 +292,11 @@ def render_sources(
 
         page_label = ""
         if start_page is not None or end_page is not None:
-            if start_page is not None and end_page is not None:
-                page_label = f"стр. {start_page}–{end_page}"
-            else:
-                page_label = f"стр. {start_page or end_page}"
+            page_label = format_page_label(
+                start_page,
+                end_page,
+                text["page_abbr"],
+            )
 
         metadata_parts = []
         if page_label:
@@ -319,9 +312,26 @@ def render_sources(
             title,
             expanded=False,
         ):
-            st.caption(
-                f"document_id: {source_item.get('document_id', '')}"
+            doc_id = source_item.get("doc_id") or source_item.get(
+                "document_id", ""
             )
+            st.caption(f"doc_id: {doc_id}")
+            article = source_item.get("article") or ""
+            chunk_id = source_item.get("chunk_id") or ""
+            if article or chunk_id:
+                st.caption(
+                    " | ".join(
+                        part
+                        for part in (
+                            f"article: {article}" if article else "",
+                            f"chunk_id: {chunk_id}" if chunk_id else "",
+                        )
+                        if part
+                    )
+                )
+            source_url = source_item.get("source_url") or ""
+            if source_url:
+                st.caption(source_url)
 
             if isinstance(distance, (int, float)):
                 st.caption(f"Chroma distance: {distance:.6f}")
@@ -417,10 +427,12 @@ def render_feedback(
 
                 if send_clicked:
                     reason_text = reasons[selected_reason]
-                    comment = f"Reason: {reason_text}"
-
-                    if user_comment.strip():
-                        comment += f"\nComment: {user_comment.strip()}"
+                    comment = format_feedback_comment(
+                        text["reason_prefix"],
+                        reason_text,
+                        text["feedback_comment"],
+                        user_comment,
+                    )
 
                     sent = send_feedback(
                         api_url=api_url,
@@ -472,16 +484,13 @@ with st.sidebar:
         format_func=lambda item: t[item],
     )
 
-    api_url = st.text_input(
-        t["api_url"],
-        value=DEFAULT_API_URL,
-    ).rstrip("/")
+    st.caption(f"{t['api_url']}: `{API_URL}`")
 
-    if st.button("↻", help="Refresh API status"):
-        st.session_state.api_is_available = check_api_health(api_url)
+    if st.button("↻", help=t["refresh_help"]):
+        st.session_state.api_is_available = check_api_health(API_URL)
 
     if st.session_state.api_is_available is None:
-        st.session_state.api_is_available = check_api_health(api_url)
+        st.session_state.api_is_available = check_api_health(API_URL)
 
     status_label = (
         t["api_online"]
@@ -543,10 +552,11 @@ for message_index, item in enumerate(st.session_state.chat_history):
             sources=item["sources"],
             text=t,
             message_index=message_index,
+            answer_language=item.get("language"),
         )
 
         render_feedback(
-            api_url=api_url,
+            api_url=API_URL,
             trace_id=item.get("trace_id"),
             item=item,
             text=t,
@@ -567,47 +577,31 @@ if question:
 
     with st.chat_message("assistant"):
         with st.spinner("..."):
-            result: dict[str, Any] | None = None
-
-            # try local rag_answer first if API is not forced
-            if not api_url and rag_answer is not None:
-                try:
-                    result = rag_answer(
-                        question=clean_question,
-                        strategy=strategy,
-                    )
-                except Exception as local_exc:
-                    st.warning(f"Local RAG failed: {local_exc}")
-
-            if result is None and api_url:
-                try:
-                    response = requests.post(
-                        f"{api_url}/answer",
-                        headers=api_headers(),
-                        json={
-                            "question": clean_question,
-                            "strategy": strategy,
-                        },
-                        timeout=120,
-                    )
-
-                    if not response.ok:
-                        st.error(
-                            get_error_message(
-                                response=response,
-                                default_message=t["request_error"],
-                            )
-                        )
-                        st.stop()
-
-                    result = response.json()
-                except Exception as http_exc:
-                    st.error(f"{t['request_error']} ({http_exc})")
-                    st.stop()
-
-            if result is None:
-                st.error(t["api_error"])
+            try:
+                response = requests.post(
+                    f"{API_URL}/answer",
+                    headers=api_headers(),
+                    json={
+                        "question": clean_question,
+                        "strategy": strategy,
+                        "language": _UI_TO_ANSWER_LANGUAGE[language],
+                    },
+                    timeout=120,
+                )
+            except requests.RequestException:
+                st.error(t["local_failure"])
                 st.stop()
+
+            if not response.ok:
+                st.error(
+                    get_error_message(
+                        response=response,
+                        default_message=t["request_error"],
+                    )
+                )
+                st.stop()
+
+            result = response.json()
 
             answer = result.get("answer", "")
             sources = result.get("sources", [])
@@ -619,6 +613,7 @@ if question:
                     "answer": answer,
                     "sources": sources,
                     "strategy": strategy,
+                    "language": _UI_TO_ANSWER_LANGUAGE[language],
                     "trace_id": trace_id,
                     "timestamp": datetime.now().isoformat(),
                     "feedback_sent": False,

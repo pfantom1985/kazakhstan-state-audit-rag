@@ -15,7 +15,7 @@ services:
       [
         "sh",
         "-c",
-        "python -m scripts.build_index --strategy structure_aware && python -m scripts.build_index --strategy fixed_size",
+        "python -m rag.index --strategy structure_aware --if-missing && python -m rag.index --strategy fixed_size --if-missing",
       ]
     volumes:
       - chroma_runtime:/app/chroma_db
@@ -30,6 +30,7 @@ services:
     env_file:
       - .env
     environment:
+      ENVIRONMENT: production
       CHROMA_PATH: /app/chroma_db
       HF_HOME: /app/hf_cache
       HF_HUB_CACHE: /app/hf_cache/hub

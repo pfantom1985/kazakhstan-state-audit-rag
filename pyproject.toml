@@ -1,18 +1,15 @@
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "kazakhstan-state-audit-rag"
 version = "0.1.0"
 description = "Multilingual RAG assistant over Kazakhstan state-audit legal documents."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<4.0"
 dependencies = [
     "beautifulsoup4>=4.12.3",
     "chromadb>=1.0.0",
     "fastapi>=0.100.0",
     "httpx>=0.28.0",
+    "langchain-core>=1.0",
     "langfuse>=4.0.0,<5.0.0",
     "openai>=1.60.0",
     "pandas>=2.2.3",
@@ -26,14 +23,18 @@ dependencies = [
     "uvicorn[standard]>=0.34.0",
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "pytest>=8.0.0",
     "ruff>=0.8.0",
 ]
 
-[tool.setuptools]
-packages = ["rag", "scripts", "api", "ui"]
+[tool.poetry]
+package-mode = false
+
+[build-system]
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"
 
 [tool.ruff]
 line-length = 88

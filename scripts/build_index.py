@@ -14,9 +14,14 @@ def main() -> None:
         choices=["fixed_size", "structure_aware"],
         help="Стратегия чанкинга для индексации.",
     )
+    parser.add_argument(
+        "--if-missing",
+        action="store_true",
+        help="Не пересобирать коллекцию, если в ней уже есть чанки.",
+    )
 
     args = parser.parse_args()
-    build_index(strategy=args.strategy)
+    build_index(strategy=args.strategy, if_missing=args.if_missing)
 
 
 if __name__ == "__main__":

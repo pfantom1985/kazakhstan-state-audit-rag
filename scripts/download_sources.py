@@ -11,27 +11,37 @@ ADILET_SOURCES: List[Dict[str, str]] = [
     {
         "document_id": "D1",
         "source_url": "https://adilet.zan.kz/rus/docs/Z1500000392",
-        "title": "О государственном аудите и финансовом контроле",
+        "title": "On State Audit and Financial Control",
+        "language": "ru",
+        "version_date": "2026-08-11",
     },
     {
         "document_id": "D2",
         "source_url": "https://adilet.zan.kz/rus/docs/V2000021070",
-        "title": "Об утверждении Правил проведения внешнего государственного аудита и финансового контроля",
+        "title": "Rules for Conducting External State Audit and Financial Control",
+        "language": "ru",
+        "version_date": "2026-08-11",
     },
     {
         "document_id": "D3",
         "source_url": "https://adilet.zan.kz/rus/docs/V1500012459",
-        "title": "Об утверждении Правил формирования и ведения Единой базы данных по государственному аудиту и финансовому контролю и пользования ее данными",
+        "title": "Rules for Establishing and Maintaining the Unified State Audit Database",
+        "language": "ru",
+        "version_date": "2026-08-11",
     },
     {
         "document_id": "D4",
         "source_url": "https://adilet.zan.kz/rus/docs/V1600013647",
-        "title": "Об утверждении процедурных стандартов внешнего государственного аудита и финансового контроля",
+        "title": "Procedural Standards for External State Audit",
+        "language": "ru",
+        "version_date": "2026-08-11",
     },
     {
         "document_id": "D5",
         "source_url": "https://adilet.zan.kz/rus/docs/V2400035504",
-        "title": "О внесении изменения в нормативное постановление Высшей аудиторской палаты Республики Казахстан от 9 сентября 2024 года № 12-НҚ",
+        "title": "On Amending Regulatory Resolution No. 12-НҚ of the Supreme Audit Chamber dated 9 September 2024",
+        "language": "ru",
+        "version_date": "2026-08-11",
     },
 ]
 
@@ -61,26 +71,35 @@ def write_metadata_for_document(source: Dict[str, str]) -> None:
 
     file_size = os.path.getsize(pdf_path)
     sha256 = sha256_file(pdf_path)
-
-    # Если дата версии отсутствует в PDF,
-    # используем текущую дату создания metadata.
-    version_date = datetime.now(timezone.utc).date().isoformat()
-
-    meta = {
-        "document_id": document_id,
-        "source_url": source["source_url"],
-        "pdf_url": None,
-        "title": source["title"],
-        "file_name": pdf_filename,
-        "file_size_bytes": file_size,
-        "sha256": sha256,
-        "version_date": version_date,
-        "metadata_created_at": datetime.now(
-            timezone.utc
-        ).isoformat(timespec="seconds"),
-    }
+    version_date = source.get("version_date") or datetime.now(
+        timezone.utc
+    ).date().isoformat()
 
     meta_path = os.path.join(CORPUS_DIR, f"{document_id}.meta.json")
+    meta: Dict[str, object] = {}
+    if os.path.isfile(meta_path):
+        with open(meta_path, "r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+        if isinstance(loaded, dict):
+            meta.update(loaded)
+
+    meta.update(
+        {
+            "document_id": document_id,
+            "id": document_id,
+            "source_url": source["source_url"],
+            "pdf_url": None,
+            "title": source["title"],
+            "language": source.get("language", "ru"),
+            "file_name": pdf_filename,
+            "file_size_bytes": file_size,
+            "sha256": sha256,
+            "version_date": version_date,
+            "metadata_created_at": datetime.now(
+                timezone.utc
+            ).isoformat(timespec="seconds"),
+        }
+    )
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(meta, fh, ensure_ascii=False, indent=2)
 

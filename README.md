@@ -2,12 +2,12 @@
 
 Мультиязычный RAG-помощник по документам государственного аудита и финансового контроля Республики Казахстан.
 
-Проект отвечает только на вопросы, подтверждаемые локальным нормативным корпусом. Он поддерживает русский (RU), английский (EN) и казахский (KK) языки, показывает использованные документы и корректно отказывает, если в корпусе недостаточно сведений для точного ответа.
+Проект отвечает только на вопросы, подтверждаемые локальным нормативным корпусом. Он поддерживает русский (RU), английский (EN) и казахский (KZ) языки, показывает использованные документы и корректно отказывает, если в корпусе недостаточно сведений для точного ответа.
 
 ## Возможности
 
 - Retrieval по локальному корпусу нормативных документов D1–D5.
-- Ответы на RU, EN и KK; язык ответа соответствует языку вопроса.
+- Ответы на RU, EN и KZ; язык ответа соответствует языку вопроса.
 - Ссылки на использованные документы и структурные поля источников.
 - Две стратегии сегментации: `structure_aware` и `fixed_size`.
 - FastAPI API с защитой `X-API-Key`.
@@ -24,18 +24,20 @@
 ├── data/
 │   └── corpus/                  # D1–D5 PDF и *.meta.json
 ├── docs/
-│   ├── demo/                    # UI screenshots: RU, EN, KK
+│   ├── demo/                    # UI screenshots: RU, EN, KZ
 │   └── langfuse/                # sanitized Langfuse traces
 ├── eval/                        # comparative evaluation runner and questions
 ├── prompts/                     # system.md and judge.md
 ├── rag/                         # retrieval, chunking, embeddings, tracing
-├── results/                     # evaluation CSV and report
+├── results/                     # eval_20261130T102031Z.json и .md
 ├── scripts/                     # source and Chroma-index scripts
 ├── ui/                          # Streamlit UI
 ├── Dockerfile.api
 ├── Dockerfile.ui
 ├── docker-compose.yml
 ├── REPORT.md
+├── poetry.lock
+├── poetry.toml
 └── pyproject.toml
 ```
 
@@ -122,7 +124,7 @@ data/corpus/*.pdf + *.meta.json
         -> rag-ui
 ```
 
-`rag-indexer` строит обе Chroma-коллекции из корпуса:
+`rag-indexer` один раз строит обе Chroma-коллекции из корпуса и при следующих запусках их не трогает, если в коллекции уже есть чанки:
 
 - `kazakhstan_state_audit_structure_aware`;
 - `kazakhstan_state_audit_fixed`.
@@ -143,7 +145,7 @@ UI: http://127.0.0.1:8501
 docker compose down
 ```
 
-Эта команда останавливает сервисы и сохраняет named volumes. Следующий запуск использует существующие volumes; `rag-indexer` пересобирает коллекции из корпуса.
+Эта команда останавливает сервисы и сохраняет named volumes. Следующий `docker compose up` поднимает чат по уже записанному индексу и не пересчитывает эмбеддинги.
 
 ### 3. Reset runtime data
 
@@ -173,33 +175,31 @@ Expected response:
 
 ### 1. Create environment and install
 
+Нужен Poetry 2. Он создаёт `.venv` в корне репозитория.
+
 ```bash
-python3 -m venv .venv
+poetry install
 source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e .[dev]
-pip install -r requirements-api.txt
-pip install -r requirements-ui.txt
 ```
 
 Для Windows PowerShell:
 
 ```powershell
-py -m venv .venv
+poetry install
 .venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-pip install -r requirements-api.txt
-pip install -r requirements-ui.txt
 ```
+
+Docker-образы по-прежнему ставят зависимости из `requirements-api.txt` и `requirements-ui.txt`. Локальный запуск идёт через Poetry.
 
 ### 2. Build indexes locally
 
 Локальная индексация создаёт `chroma_db/` в рабочей папке; этот runtime-каталог не добавляется в Git.
 
+Команда без флага удаляет коллекцию и строит её заново. Повторный запуск с `--if-missing` оставляет уже записанный индекс.
+
 ```bash
-python -m scripts.build_index --strategy structure_aware
-python -m scripts.build_index --strategy fixed_size
+python -m rag.index --strategy structure_aware
+python -m rag.index --strategy fixed_size
 ```
 
 Проверьте обе коллекции:
@@ -254,7 +254,7 @@ print(result["refused"])
 print(result.get("trace_id"))
 ```
 
-`question` — единственный обязательный аргумент. `strategy` и `top_k` имеют значения по умолчанию.
+`question` — единственный обязательный аргумент. `strategy` по умолчанию `structure_aware`, `top_k` по умолчанию 3.
 
 Результат содержит:
 
@@ -264,7 +264,12 @@ sources
 refused
 language
 trace_id
+retrieved_chunks
+context_chunks
+cited_chunk_ids
 ```
+
+`retrieved_chunks`, `context_chunks` и `cited_chunk_ids` заполняет runtime. Текст ответа лежит в `answer`.
 
 `trace_id` может быть `null`, если Langfuse keys не заданы.
 
@@ -297,52 +302,49 @@ GET /health
 
 ## Chunking strategies
 
-| Strategy | Description | Isolated Docker chunks | Mean term coverage |
-|---|---|---:|---:|
-| `structure_aware` | Splits around document parts, chapters, and articles; retains legal context in chunk metadata | 299 | 0.656 |
-| `fixed_size` | Splits normalized text into fixed-size overlapping character windows | 266 | 0.365 |
+Локальный индекс, без гибридного поиска:
 
-The comparison uses `eval/questions.jsonl` and `eval/run.py`. The retained results are available in:
+| Strategy | Что делает | Чанков |
+|---|---|---:|
+| `structure_aware` | Режет по частям, главам и статьям. В метаданных чанка есть `doc_id`, `doc_title`, `source_url`, `article`, `chunk_id` | 634 |
+| `fixed_size` | Режет текст на окна фиксированной длины с перекрытием | 545 |
 
-```text
-results/rag_evaluation.csv
-results/rag_evaluation_report.md
-```
+Сравнение от 30 ноября 2026, split `dev`, `top_k = 3`:
 
-`structure_aware` is the default strategy because it performed better on the retained diagnostic metric.
+| Strategy | Document recall | Answer 0–2 | Citation membership | Refusal |
+|---|---:|---:|---:|---:|
+| `structure_aware` | 1.000 | 2.000 | 1.000 | 1.000 |
+| `fixed_size` | 0.833 | 1.733 | 0.867 | 1.000 |
+
+Стратегия по умолчанию — `structure_aware`. Выбор сделан по `dev`. На этом split у `fixed_size` ложные отказы Q02 и Q12.
 
 ## Evaluation
 
-Run the comparative evaluation:
+`eval/questions.jsonl` содержит 20 вопросов: 15 `in_scope`, 5 `out_of_scope`, в каждом языке (`ru`, `kz`, `en`) не меньше пяти. Пять вопросов помечены `split: "held_out"`, остальные `dev`.
 
 ```bash
 python -m eval.run
 ```
 
-It evaluates both chunking strategies for the eight in-scope questions in `eval/questions.jsonl` and writes:
+`python -m rag.evaluation` этот прогон не запускает. Один запуск считает обе стратегии и пишет новую пару `results/eval_<timestamp>.json` и `.md`. Уже лежащий `REPORT.md` не заменяется, пока в новом прогоне нет ручной проверки `citation_support` и `observed_language`.
 
-```text
-results/rag_evaluation.csv
-results/rag_evaluation_report.md
-```
+Метрики:
 
-The metric is expected-term coverage in generated answers. It is diagnostic only and does not by itself prove legal accuracy, completeness, citation quality, or fitness for legal advice.
+- `document_recall_at_k` по `doc_id` извлечённых чанков. Для `out_of_scope` значение `null`.
+- `answer_correctness` — судья 0/1/2, только внутри evaluation.
+- `citation_correctness` — ссылка входит в поданный контекст. Пустой список для содержательного ответа не засчитывается. `citation_support` — ручная проверка, что утверждение есть в тексте процитированного чанка. В `results/eval_20261130T102031Z.json` без поддержки только `Q02/fixed_size` и `Q12/fixed_size`.
+- `refusal_correct` — для `out_of_scope` нужен и флаг отказа, и жёсткая фраза. Ложные отказы на `in_scope` пишутся отдельно.
+- `language_match` сравнивает язык текста ответа с языком вопроса. В `results/eval_20261130T102031Z.json` текст до секции Sources сверен вручную: все 40 совпали с языком вопроса, детектор дал те же коды.
 
-`rag/evaluation.py` additionally exposes heuristic metrics over `evaluation_dataset.json`, which includes in-scope and five out-of-scope examples:
-
-```bash
-python -m rag.evaluation
-```
-
-The final isolated API verification tested all five out-of-scope examples: all returned `refused=True` and no sources.
+Последний прогон: `results/eval_20261130T102031Z.json`. На `held_out` recall обеих стратегий 1.000. Answer: `structure_aware` 1.600, `fixed_size` 2.000. Этот split в выбор стратегии не входил.
 
 ## Multilingual UI evidence
 
-The UI was tested with `structure_aware` using the question “What is the purpose of state audit?” and its RU/KK equivalents. Each test returned a language-matched answer and source D1.
+The UI was tested on 30 November 2026 with `structure_aware` and the question “What is the purpose of state audit?” plus its Russian and Kazakh equivalents. Each answer matched the question language and cited D1, article 3.
 
 - RU: `docs/demo/ui-ru.png`
 - EN: `docs/demo/ui-en.png`
-- KK: `docs/demo/ui-kk.png`
+- KZ: `docs/demo/ui-kz.png`
 
 ## Langfuse observability
 
@@ -358,12 +360,12 @@ The repository includes a sanitized export:
 docs/langfuse/final-traces-sanitized.json
 ```
 
-It contains 25 anonymized root observations and execution metadata without question text, answer text, retrieved context, user/session IDs, cost data, token usage, or credentials.
+It contains the 43 root `rag_answer` observations from 30 November 2026, 10:00–12:00 UTC. Question text, answer text, retrieved context, user/session IDs, cost, token usage, and credentials are removed. Execution metadata stays, including `system_prompt_version` and `judge_prompt_version`.
 
 ## Final materials
 
 - Final report: `REPORT.md`
-- Evaluation results: `results/`
+- Evaluation results: `results/eval_20261130T102031Z.json`, `results/eval_20261130T102031Z.md`
 - UI screenshots: `docs/demo/`
 - Sanitized Langfuse traces: `docs/langfuse/final-traces-sanitized.json`
 

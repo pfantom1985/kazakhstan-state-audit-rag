@@ -1,9 +1,10 @@
-"""Evaluation metrics for RAG system."""
+"""Старые метрики для юнит-тестов. Сдача запускается через python -m eval.run."""
 
 import json
 import re
 from typing import Any
 
+from rag.agent import answer
 from rag.langfuse import traced_answer
 
 
@@ -16,7 +17,11 @@ def _extract_keywords(text: str) -> set[str]:
     """
     Extract keywords from text: split on non-alphanumeric, keep words 3+ chars.
     """
-    words = re.findall(r"[a-zа-яё0-9]+", text.lower(), re.IGNORECASE)
+    words = re.findall(
+        r"[a-zа-яёқңғәөүұһі0-9]+",
+        text.lower(),
+        re.IGNORECASE,
+    )
     return {w for w in words if len(w) >= 3}
 
 
@@ -62,21 +67,36 @@ def _sources_used_by_ids(sources: list[dict], used_source_ids: list[str]) -> lis
     return used
 
 
+def _resolve_result(
+    question: str,
+    strategy: str,
+    top_k: int | None,
+    result: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Возвращает переданный result либо один вызов traced_answer()."""
+    if result is not None:
+        return result
+    return traced_answer(question, strategy=strategy, top_k=top_k)
+
+
 def context_recall(
     question: str,
     expected_sources: list[dict[str, Any]],
     strategy: str = "structure_aware",
-    top_k: int = 3,
+    top_k: int | None = None,
+    *,
+    result: dict[str, Any] | None = None,
 ) -> float:
     """
     Context recall: fraction of expected sources that appear in retrieved context.
 
     Returns 1.0 if no expected sources (out-of-scope by design).
+    Если передан result, повторной генерации нет.
     """
     if not expected_sources:
         return 1.0
 
-    result = traced_answer(question, strategy=strategy, top_k=top_k)
+    result = _resolve_result(question, strategy, top_k, result)
     used_ids = result.get("used_source_ids", [])
     sources = result.get("sources", [])
 
@@ -112,14 +132,17 @@ def context_precision(
     question: str,
     expected_sources: list[dict[str, Any]],
     strategy: str = "structure_aware",
-    top_k: int = 3,
+    top_k: int | None = None,
+    *,
+    result: dict[str, Any] | None = None,
 ) -> float:
     """
     Context precision: fraction of retrieved sources that are relevant.
 
     Returns 1.0 if no sources retrieved and no expected sources.
+    Если передан result, повторной генерации нет.
     """
-    result = traced_answer(question, strategy=strategy, top_k=top_k)
+    result = _resolve_result(question, strategy, top_k, result)
     used_ids = result.get("used_source_ids", [])
     sources = result.get("sources", [])
 
@@ -155,12 +178,15 @@ def answer_relevancy(
     question: str,
     expected_answer_points: list[str],
     strategy: str = "structure_aware",
-    top_k: int = 3,
+    top_k: int | None = None,
+    *,
+    result: dict[str, Any] | None = None,
 ) -> float:
     """
     Answer relevancy: fraction of expected answer points covered by the answer.
+    Если передан result, повторной генерации нет.
     """
-    result = traced_answer(question, strategy=strategy, top_k=top_k)
+    result = _resolve_result(question, strategy, top_k, result)
 
     if result.get("refused"):
         return 0.0
@@ -173,15 +199,18 @@ def faithfulness(
     question: str,
     expected_sources: list[dict[str, Any]],
     strategy: str = "structure_aware",
-    top_k: int = 3,
+    top_k: int | None = None,
+    *,
+    result: dict[str, Any] | None = None,
 ) -> float:
     """
     Faithfulness: whether all claims in the answer are supported by retrieved sources.
 
     Simplified heuristic: if answer is non-empty and at least one expected source
     is in used sources, return 1.0; else 0.0.
+    Если передан result, повторной генерации нет.
     """
-    result = traced_answer(question, strategy=strategy, top_k=top_k)
+    result = _resolve_result(question, strategy, top_k, result)
 
     if result.get("refused"):
         return 1.0  # refused answers are considered safe
@@ -228,10 +257,14 @@ def faithfulness(
 def run_evaluation(
     dataset_path: str = "evaluation_dataset.json",
     strategy: str = "structure_aware",
-    top_k: int = 3,
+    top_k: int | None = None,
 ) -> dict[str, Any]:
     """
     Run evaluation on the dataset and return aggregated metrics.
+
+    Один answer() на пункт. context_recall, context_precision,
+    answer_relevancy и faithfulness считаются из этого результата
+    и сами traced_answer() не вызывают.
     """
     with open(dataset_path, "r", encoding="utf-8") as f:
         dataset = json.load(f)
@@ -251,10 +284,35 @@ def run_evaluation(
         expected_points = item.get("expected_answer_points", [])
         expected_sources = item.get("expected_sources", [])
 
-        recall = context_recall(question, expected_sources, strategy, top_k)
-        precision = context_precision(question, expected_sources, strategy, top_k)
-        relevancy = answer_relevancy(question, expected_points, strategy, top_k)
-        faith = faithfulness(question, expected_sources, strategy, top_k)
+        result = answer(question=question, strategy=strategy, top_k=top_k)
+        recall = context_recall(
+            question,
+            expected_sources,
+            strategy,
+            top_k,
+            result=result,
+        )
+        precision = context_precision(
+            question,
+            expected_sources,
+            strategy,
+            top_k,
+            result=result,
+        )
+        relevancy = answer_relevancy(
+            question,
+            expected_points,
+            strategy,
+            top_k,
+            result=result,
+        )
+        faith = faithfulness(
+            question,
+            expected_sources,
+            strategy,
+            top_k,
+            result=result,
+        )
 
         metrics["context_recall"].append(recall)
         metrics["context_precision"].append(precision)
@@ -275,9 +333,13 @@ def run_evaluation(
     }
 
 
+def main() -> None:
+    """Не гоняет evaluation_dataset.json. Сдача — python -m eval.run."""
+    raise SystemExit(
+        "Сдача считает eval/questions.jsonl через python -m eval.run. "
+        "python -m rag.evaluation по evaluation_dataset.json не запускается."
+    )
+
+
 if __name__ == "__main__":
-    results = run_evaluation()
-    print("Evaluation results:")
-    for key, value in results.items():
-        if key != "per_metric":
-            print(f"  {key}: {value:.4f}")
+    main()

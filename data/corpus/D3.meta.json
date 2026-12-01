@@ -2,12 +2,18 @@
   "document_id": "D3",
   "source_url": "https://adilet.zan.kz/rus/docs/V1500012459",
   "pdf_url": null,
-  "title": "Об утверждении Правил формирования и ведения Единой базы данных по государственному аудиту и финансовому контролю и пользования ее данными",
+  "title": "Rules for Establishing and Maintaining the Unified State Audit Database",
+  "official_title": "Об утверждении Правил формирования и ведения Единой базы данных по государственному аудиту и финансовому контролю и пользования ее данными",
   "version_date": "2026-08-11",
   "file_name": "D3.pdf",
   "file_size_bytes": 83688,
   "sha256": "5f5a0dca4ad10882037bf556a805a4837a2de5c4a05c82b4b52a037a7112001d",
   "downloaded_at": "2026-08-11T15:00:45+00:00",
   "id": "D3",
-  "language": "ru"
+  "language": "ru",
+  "cohort_copy": "instructor-source",
+  "english_available": false,
+  "english_source_url": "https://adilet.zan.kz/eng/docs/V1500012459",
+  "english_check": "2026-11-30: Adilet API GET /documents/by-ngr/V1500012459?language=eng returned 404 NOT_FOUND. https://old.adilet.zan.kz/eng/docs/V1500012459 also returned 404.",
+  "replacement_record": "English text is unavailable. The cohort PDF is the Russian act from the instructor source_url."
 }

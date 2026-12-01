@@ -1,0 +1,53 @@
+{
+  "package_version": "2026-08-11",
+  "prepared_at": "2026-08-11",
+  "english_checked_at": "2026-11-30",
+  "cohort_rule": "One cohort copy. PDFs are the Russian texts from the instructor source_url values. English was checked on 2026-11-30: D1 has an unofficial Adilet translation and D2-D5 do not. Those English texts do not replace the cohort PDFs.",
+  "documents": [
+    {
+      "id": "D1",
+      "file_name": "D1.pdf",
+      "sha256": "5fec27074360193f7e44d3dc594e91f00355a45b2807c6c3648b3ad93436db1f",
+      "language": "ru",
+      "title": "On State Audit and Financial Control",
+      "source_url": "https://adilet.zan.kz/rus/docs/Z1500000392",
+      "english_available": true
+    },
+    {
+      "id": "D2",
+      "file_name": "D2.pdf",
+      "sha256": "fb23ec7550fd743309c4b615fe893a131f1ec40ba1f05d86d71177f481cc7569",
+      "language": "ru",
+      "title": "Rules for Conducting External State Audit and Financial Control",
+      "source_url": "https://adilet.zan.kz/rus/docs/V2000021070",
+      "english_available": false
+    },
+    {
+      "id": "D3",
+      "file_name": "D3.pdf",
+      "sha256": "5f5a0dca4ad10882037bf556a805a4837a2de5c4a05c82b4b52a037a7112001d",
+      "language": "ru",
+      "title": "Rules for Establishing and Maintaining the Unified State Audit Database",
+      "source_url": "https://adilet.zan.kz/rus/docs/V1500012459",
+      "english_available": false
+    },
+    {
+      "id": "D4",
+      "file_name": "D4.pdf",
+      "sha256": "2fd971b83093bb3e0c02c6734af92d66927fe9af647a48f577d0ba519522ad65",
+      "language": "ru",
+      "title": "Procedural Standards for External State Audit",
+      "source_url": "https://adilet.zan.kz/rus/docs/V1600013647",
+      "english_available": false
+    },
+    {
+      "id": "D5",
+      "file_name": "D5.pdf",
+      "sha256": "e3d09eb6bf881680e107a28570368d6e821ca2f819d2430d7125a72f4005b714",
+      "language": "ru",
+      "title": "On Amending Regulatory Resolution No. 12-НҚ of the Supreme Audit Chamber dated 9 September 2024",
+      "source_url": "https://adilet.zan.kz/rus/docs/V2400035504",
+      "english_available": false
+    }
+  ]
+}

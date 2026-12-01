@@ -47,5 +47,3 @@ backups/
 # Exclude non-essential candidates from final commit
 Dockerfile.legacy
 data/corpus_metadata_backup_*/
-results/eval_<timestamp>.json
-results/eval_<timestamp>.md

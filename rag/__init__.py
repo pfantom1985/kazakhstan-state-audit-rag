@@ -17,13 +17,14 @@ __all__ = ["answer"]
 def answer(
     question: str,
     strategy: Strategy = "structure_aware",
-    top_k: int = 3,
+    top_k: int | None = None,
+    language: str | None = None,
 ) -> Dict[str, Any]:
     """
-    Выполняет RAG-запрос с обязательной Langfuse-трассировкой.
+    Выполняет RAG-запрос. Генерация одна, в rag.agent.answer.
 
-    Trace содержит spans embed_query, retrieve и generate, а также
-    метаданные конфигурации пайплайна.
+    При настроенном Langfuse spans embed_query, retrieve и generate
+    пишутся по уже посчитанному следу.
     """
     # Локальный импорт исключает циклическую зависимость:
     # rag.langfuse -> rag.agent, но не -> rag.
@@ -33,4 +34,5 @@ def answer(
         question=question,
         strategy=strategy,
         top_k=top_k,
+        language=language,
     )

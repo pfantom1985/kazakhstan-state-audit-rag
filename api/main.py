@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from logging_config import logger
 from rag import answer as rag_answer
+from rag.agent import TOP_K_MAX, TOP_K_MIN
 from rag.langfuse import score_answer, traced_answer
 
 load_dotenv()
@@ -24,11 +25,22 @@ class AnswerRequest(BaseModel):
         examples=["Что является целью государственного аудита?"],
     )
     strategy: Strategy = "structure_aware"
+    top_k: int | None = Field(
+        default=None,
+        ge=TOP_K_MIN,
+        le=TOP_K_MAX,
+    )
+    language: Literal["ru", "kz", "en"] | None = None
 
 
 class SourceItem(BaseModel):
     document_id: str
     source: str
+    doc_id: str = ""
+    doc_title: str = ""
+    source_url: str = ""
+    article: str = ""
+    chunk_id: str = ""
     section: str | None = None
     start_page: str | int | None = None
     end_page: str | int | None = None
@@ -45,7 +57,11 @@ class AnswerResponse(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
-    trace_id: str = Field(min_length=1)
+    trace_id: str = Field(
+        min_length=32,
+        max_length=32,
+        pattern=r"^[0-9a-fA-F]{32}$",
+    )
     score: int = Field(ge=0, le=1)
     comment: str | None = Field(
         default=None,
@@ -77,18 +93,12 @@ CORS_ORIGINS = [
 def require_api_key(
     api_key: str | None = Security(API_KEY_HEADER),
 ) -> str:
-    """
-    Проверяет X-API-Key для рабочих RAG endpoints.
-    Если RAG_API_KEY не задан, API остаётся доступным только
-    для локальной разработки. Для deploy это считается ошибкой.
-    """
+    """Проверяет X-API-Key. Пустой RAG_API_KEY — ошибка конфигурации."""
     if not RAG_API_KEY:
-        if os.getenv("ENVIRONMENT", "development") == "production":
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="RAG_API_KEY не задан в production окружении.",
-            )
-        return ""
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="RAG_API_KEY не задан.",
+        )
 
     if not api_key or not secrets.compare_digest(
         api_key,
@@ -143,15 +153,18 @@ def create_answer(
         )
 
     logger.info(
-        "RAG запрос: question=%s, strategy=%s",
-        question[:200],
+        "RAG запрос: question_len=%d, strategy=%s, language=%s",
+        len(question),
         payload.strategy,
+        payload.language or "auto",
     )
 
     try:
         result = rag_answer(
             question=question,
             strategy=payload.strategy,
+            top_k=payload.top_k,
+            language=payload.language,
         )
 
         logger.info(
@@ -172,7 +185,7 @@ def create_answer(
         logger.exception("Не найден обязательный файл: %s", error)
         raise HTTPException(
             status_code=500,
-            detail=f"Не найден обязательный файл: {error}",
+            detail="Не найден обязательный файл",
         ) from error
 
     except ValueError as error:
